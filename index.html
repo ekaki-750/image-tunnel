@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Image Tunnel">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Image Tunnel</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--muted:#9aa8c2;--line:#293550;--accent:#8b9cff;--good:#6ee7b7;--bad:#fca5a5}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#101a31,#090d18 65%);color:#f5f7ff;font:16px system-ui,-apple-system,sans-serif;min-height:100vh}
+main{max-width:720px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 18px calc(32px + env(safe-area-inset-bottom))}
+header{text-align:center;margin:10px 0 26px}.logo{width:58px;height:58px;margin:auto auto 12px;border-radius:18px;background:#202b49;display:grid;place-items:center;font-size:29px}
+h1{font-size:27px;letter-spacing:.04em;margin:0}header p{color:var(--muted);margin:6px 0 0;font-size:13px;letter-spacing:.12em}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:#10182a;border:1px solid var(--line);padding:4px;border-radius:14px;margin-bottom:16px}
+button,.filelabel{border:0;border-radius:12px;padding:13px 15px;font:600 15px system-ui;cursor:pointer}
+.tab{background:transparent;color:var(--muted)}.tab.active{background:#263454;color:#fff}
+.card{background:rgba(21,29,49,.94);border:1px solid var(--line);border-radius:18px;padding:18px;margin:12px 0}
+h2{font-size:18px;margin:0 0 6px}.hint{color:var(--muted);font-size:13px;line-height:1.5;margin:4px 0 14px}
+.filelabel,.primary{display:block;text-align:center;background:var(--accent);color:#0b1020;width:100%}
+input[type=file]{display:none}textarea{width:100%;min-height:170px;background:#0b1222;color:#eef2ff;border:1px solid var(--line);border-radius:12px;padding:12px;font:12px ui-monospace,monospace;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--accent)}.row{display:flex;justify-content:space-between;gap:12px;align-items:center}.small{font-size:12px;color:var(--muted)}
+.secondary{background:#273550;color:#fff;width:100%;margin-top:9px}.primary{margin-top:12px}.status{padding:11px 12px;border-radius:10px;background:#10182a;color:var(--muted);font-size:13px;line-height:1.5;margin-top:12px;white-space:pre-wrap}
+.status.good{color:var(--good)}.status.bad{color:var(--bad)}.preview{display:none;max-width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin:12px auto}
+.hidden{display:none!important}.meter{height:7px;background:#0b1222;border-radius:9px;overflow:hidden;margin-top:8px}.meter>div{height:100%;background:var(--good);width:0}
+footer{text-align:center;color:#71809e;font-size:12px;margin-top:22px}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo">⇄</div><h1>IMAGE TUNNEL</h1><p>IMÁGENES A TRAVÉS DE TEXTO</p></header>
+<div class="tabs"><button class="tab active" id="sendTab">Enviar</button><button class="tab" id="receiveTab">Recibir</button></div>
+
+<section id="sendPanel">
+ <div class="card">
+  <h2>1. Elegí una imagen</h2><p class="hint">La imagen se procesa en este dispositivo. No se sube a ningún servidor.</p>
+  <label class="filelabel" for="imageInput">Seleccionar fotografía</label><input id="imageInput" type="file" accept="image/*">
+  <img id="preview" class="preview" alt="Vista previa">
+  <div id="fileInfo" class="small"></div>
+ </div>
+ <div class="card">
+  <h2>2. Calidad y tamaño</h2><p class="hint">El sistema ajusta la compresión para mantener cada mensaje por debajo del límite configurado.</p>
+  <div class="row"><label for="quality">Calidad JPEG</label><strong id="qualityValue">78%</strong></div>
+  <input id="quality" type="range" min="35" max="92" value="78">
+  <div class="row"><label for="maxSide">Lado máximo</label><strong id="sideValue">1280 px</strong></div>
+  <input id="maxSide" type="range" min="320" max="1920" step="160" value="1280">
+  <div class="small">Límite por mensaje: 62.000 caracteres. Se reserva espacio para encabezados.</div>
+  <button class="primary" id="encodeBtn" disabled>Preparar mensajes</button>
+  <div id="sendStatus" class="status">Seleccioná una imagen para comenzar.</div>
+ </div>
+ <div class="card hidden" id="outputCard">
+  <h2>3. Enviá los mensajes</h2><p class="hint">Cada bloque es un mensaje independiente. Copiá todos los bloques y pegá el contenido en WhatsApp. Si WhatsApp no conserva los saltos de línea, enviá cada bloque por separado.</p>
+  <div class="row"><strong id="chunkCount">0 mensajes</strong><span id="outputSize" class="small"></span></div>
+  <textarea id="encodedOutput" readonly></textarea>
+  <button class="primary" id="copyAll">Copiar todos los mensajes</button>
+  <button class="secondary" id="copyNext">Copiar siguiente mensaje</button>
+  <div id="copyStatus" class="status">Los mensajes incluyen identificador y número de parte para reconstruirlos en orden.</div>
+ </div>
+</section>
+
+<section id="receivePanel" class="hidden">
+ <div class="card">
+  <h2>1. Pegá los mensajes recibidos</h2>
+  <p class="hint">Pegá todos los bloques en el cuadro. También podés pegar un mensaje por vez, siempre que conserves los anteriores.</p>
+  <textarea id="incoming" placeholder="Pegá aquí los mensajes de Image Tunnel…"></textarea>
+  <button class="primary" id="decodeBtn">Reconstruir imagen</button>
+  <div id="receiveStatus" class="status">Esperando mensajes.</div>
+ </div>
+ <div class="card hidden" id="resultCard">
+  <h2>2. Imagen reconstruida</h2>
+  <img id="resultImage" class="preview" style="display:block" alt="Imagen reconstruida">
+  <a id="downloadLink" class="filelabel" download="imagen-recibida.jpg" style="text-decoration:none">Guardar imagen</a>
+ </div>
+</section>
+<footer>Image Tunnel · Prototipo local · No recopila ni transmite datos</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let selectedFile=null, chunks=[], copyIndex=0, resultUrl=null;
+const LIMIT=62000, PAYLOAD=58000;
+function showTab(which){const send=which==='send';$('sendPanel').classList.toggle('hidden',!send);$('receivePanel').classList.toggle('hidden',send);$('sendTab').classList.toggle('active',send);$('receiveTab').classList.toggle('active',!send)}
+$('sendTab').onclick=()=>showTab('send');$('receiveTab').onclick=()=>showTab('receive');
+$('quality').oninput=()=> $('qualityValue').textContent=$('quality').value+'%';
+$('maxSide').oninput=()=> $('sideValue').textContent=$('maxSide').value+' px';
+$('imageInput').onchange=()=>{
+ selectedFile=$('imageInput').files[0]||null;$('encodeBtn').disabled=!selectedFile;$('outputCard').classList.add('hidden');
+ if(!selectedFile)return;
+ const url=URL.createObjectURL(selectedFile);$('preview').src=url;$('preview').style.display='block';
+ $('fileInfo').textContent=`${selectedFile.name} · ${(selectedFile.size/1024).toFixed(1)} KiB`;
+ $('sendStatus').textContent='Imagen lista. Ajustá la calidad si querés y prepará los mensajes.';
+};
+function bytesToB64(bytes){let binary='';const step=0x8000;for(let i=0;i<bytes.length;i+=step)binary+=String.fromCharCode(...bytes.subarray(i,i+step));return btoa(binary)}
+function b64ToBytes(b64){const binary=atob(b64);const out=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)out[i]=binary.charCodeAt(i);return out}
+async function maybeGzip(bytes){
+ if(!('CompressionStream'in window))return {bytes,flag:'N'};
+ try{const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));const compressed=new Uint8Array(await new Response(stream).arrayBuffer());return compressed.length<bytes.length?{bytes:compressed,flag:'G'}:{bytes,flag:'N'}}catch{return {bytes,flag:'N'}}
+}
+async function maybeGunzip(bytes,flag){if(flag!=='G')return bytes;if(!('DecompressionStream'in window))throw Error('Este navegador no admite descompresión GZIP.');const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));return new Uint8Array(await new Response(stream).arrayBuffer())}
+function canvasBlob(file,maxSide,quality){return new Promise((resolve,reject)=>{const img=new Image();const url=URL.createObjectURL(file);img.onload=()=>{let scale=Math.min(1,maxSide/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);URL.revokeObjectURL(url);canvas.toBlob(blob=>blob?resolve(blob):reject(Error('No se pudo convertir la imagen.')),'image/jpeg',quality);};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('No se pudo abrir esa imagen.'))};img.src=url})}
+$('encodeBtn').onclick=async()=>{
+ if(!selectedFile)return;const btn=$('encodeBtn');btn.disabled=true;$('sendStatus').textContent='Procesando imagen…';$('outputCard').classList.add('hidden');
+ try{
+  let blob=await canvasBlob(selectedFile,Number($('maxSide').value),Number($('quality').value)/100);
+  // Keep enough room for protocol header; progressively lower quality and dimensions if needed.
+  let packed,b64,side=Number($('maxSide').value),q=Number($('quality').value)/100;
+  for(let attempt=0;attempt<9;attempt++){
+   packed=await maybeGzip(new Uint8Array(await blob.arrayBuffer()));b64=bytesToB64(packed.bytes);
+   if(b64.length<=PAYLOAD*20)break;
+   if(q>0.42)q-=0.08;else side=Math.max(240,Math.round(side*0.78));
+   blob=await canvasBlob(selectedFile,side,q);
+  }
+  if(b64.length>PAYLOAD*20)throw Error('La imagen sigue siendo demasiado grande. Probá una imagen más pequeña.');
+  const id=Math.random().toString(36).slice(2,8).toUpperCase();const total=Math.ceil(b64.length/PAYLOAD);chunks=[];
+  for(let i=0;i<total;i++){const payload=b64.slice(i*PAYLOAD,(i+1)*PAYLOAD);const msg=`IT1|${id}|${i+1}|${total}|${packed.flag}|${payload}`;if(msg.length>LIMIT)throw Error('Un bloque supera el límite configurado.');chunks.push(msg)}
+  $('encodedOutput').value=chunks.join('\n');$('chunkCount').textContent=`${chunks.length} mensaje${chunks.length===1?'':'s'}`;$('outputSize').textContent=`${b64.length.toLocaleString('es-AR')} caracteres codificados`;
+  $('copyStatus').textContent=`Transferencia ${id}. Copiá todos los mensajes o uno por uno.`;$('sendStatus').textContent=`Listo: ${(blob.size/1024).toFixed(1)} KiB de imagen · ${chunks.length} mensaje(s) · formato JPEG.`;$('sendStatus').className='status good';$('outputCard').classList.remove('hidden');copyIndex=0;
+ }catch(e){$('sendStatus').textContent=e.message;$('sendStatus').className='status bad'}finally{btn.disabled=false}
+};
+$('copyAll').onclick=async()=>{try{await navigator.clipboard.writeText(chunks.join('\n'));$('copyStatus').textContent='Todos los mensajes copiados.'}catch{$('copyStatus').textContent='No se pudo acceder al portapapeles. Seleccioná y copiá el texto manualmente.'}};
+$('copyNext').onclick=async()=>{if(!chunks.length)return;try{await navigator.clipboard.writeText(chunks[copyIndex]);$('copyStatus').textContent=`Mensaje ${copyIndex+1} de ${chunks.length} copiado.`;copyIndex=(copyIndex+1)%chunks.length}catch{$('copyStatus').textContent='No se pudo acceder al portapapeles.'}};
+$('decodeBtn').onclick=async()=>{
+ const raw=$('incoming').value;const lines=raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);const parsed=[];const errors=[];
+ for(const line of lines){const m=line.match(/^IT1\|([A-Z0-9]+)\|(\d+)\|(\d+)\|([NG])\|([A-Za-z0-9+/=]+)$/);if(m)parsed.push({id:m[1],part:+m[2],total:+m[3],flag:m[4],payload:m[5]});else errors.push(line.slice(0,35))}
+ try{
+  if(!parsed.length)throw Error('No encontré mensajes válidos de Image Tunnel.');
+  const id=parsed[0].id,total=parsed[0].total,flag=parsed[0].flag;const matching=parsed.filter(p=>p.id===id&&p.total===total&&p.flag===flag);
+  const byPart=new Map();matching.forEach(p=>byPart.set(p.part,p.payload));
+  const missing=[];for(let i=1;i<=total;i++)if(!byPart.has(i))missing.push(i);
+  if(missing.length)throw Error(`Faltan ${missing.length} parte(s): ${missing.join(', ')}. Pegá todos los mensajes de la misma transferencia.`);
+  const b64=Array.from({length:total},(_,i)=>byPart.get(i+1)).join('');let bytes=b64ToBytes(b64);bytes=await maybeGunzip(bytes,flag);
+  const blob=new Blob([bytes],{type:'image/jpeg'});if(resultUrl)URL.revokeObjectURL(resultUrl);resultUrl=URL.createObjectURL(blob);
+  $('resultImage').src=resultUrl;$('downloadLink').href=resultUrl;$('resultCard').classList.remove('hidden');
+  $('receiveStatus').textContent=`Imagen reconstruida correctamente · ${(blob.size/1024).toFixed(1)} KiB · ${total} parte(s).`;$('receiveStatus').className='status good';
+ }catch(e){$('resultCard').classList.add('hidden');$('receiveStatus').textContent=e.message;$('receiveStatus').className='status bad'}
+};
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
